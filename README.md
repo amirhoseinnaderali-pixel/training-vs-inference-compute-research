@@ -34,13 +34,25 @@ Each condition starts from the same frozen base model, fine-tunes within its ass
 | **A3** | 70% / 30% | 75,757 | 97,402 | 4 | **85%** (80–89%) |
 | **A4** | 90% / 10% | 97,402 | 32,467 | 1 | **68%** (60–74%) |
 
-The primary outcome is **whether at least one candidate passes the independent hidden evaluator** for a task, seed, and condition. The recorded results favor inference-heavy allocations in this setup, with a substantial drop for A4. The overlapping uncertainty ranges mean the small differences among A0–A2 should not be treated as definitive.
+The primary outcome is **whether at least one candidate passes the independent hidden evaluator** for a task, seed, and condition. The recorded results favor inference-heavy allocations in this setup, with a substantial drop for A4. Determining whether A0–A2 differ requires paired task outcomes. Marginal intervals alone do not settle that question.
 
 **Evidence note:** these values are reported in the study record. Task-level raw result files are not committed in the public repository, so the aggregate figures cannot currently be independently recomputed from this repository alone.
 
 ### Interpreting the endpoints
 
 A0 gives the model 16 attempts and A4 gives it one. The difference between 92% and 68% measures candidate coverage under two different allocations. To evaluate a deployed system that returns one program, freeze its choice before hidden grading and report that program’s correctness separately.
+
+### What the checks establish
+
+The configuration names Qwen2.5-Coder-1.5B. The separate 14B LoRA notebook uses HumanEval examples for adaptation. Model family names alone cannot establish checkpoint reuse. Preserve the specific checkpoint revision and training manifest with any new run.
+
+The offline validation uses four synthetic tasks. It tests the pipeline without recovering historical measurements. Run the following commands from a checkout with the test dependencies installed.
+
+```bash
+python scripts/validate_config.py
+python scripts/run_validation.py
+python scripts/scientific_audit.py
+```
 
 ## How the experiment works
 
