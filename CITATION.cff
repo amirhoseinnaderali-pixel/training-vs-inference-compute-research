@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+title: "Training vs. Inference Compute Research: Fixed-Budget Allocation for LLM Code Generation"
+message: "If you use this repository or its experimental framework, please cite it as below."
+type: software
+authors:
+  - family-names: Naderali
+    given-names: Amirhossein
+repository-code: "https://github.com/amirhoseinnaderali-pixel/training-vs-inference-compute-research"
+license: MIT
+version: 0.1.0
+date-released: 2026-10-20
