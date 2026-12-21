@@ -1,4 +1,4 @@
-# Training vs Inference Compute Research
+# Training and inference budgets for code generation
 
 **EXP-001 — Fixed-compute training vs. inference allocation**
 
@@ -26,7 +26,7 @@ FLOPs are estimated from token counts, not measured directly from hardware.
 
 Each condition starts from the same frozen base model, fine-tunes within its assigned training-token budget, generates the allocated number of candidates, and evaluates them with hidden tests after generation is complete.
 
-| Condition | Training / inference | Training tokens | Inference tokens | Calls per task | Recorded hidden accuracy (95% uncertainty range) |
+| Condition | Training / inference | Training tokens | Inference tokens | Calls per task | At least one hidden-test pass (95% uncertainty range) |
 |---|---:|---:|---:|---:|---:|
 | **A0** | 10% / 90% | 10,822 | 292,207 | 16 | **92%** (88–95%) |
 | **A1** | 30% / 70% | 32,467 | 227,272 | 12 | **91%** (87–94%) |
@@ -37,6 +37,10 @@ Each condition starts from the same frozen base model, fine-tunes within its ass
 The primary outcome is **whether at least one candidate passes the independent hidden evaluator** for a task, seed, and condition. The recorded results favor inference-heavy allocations in this setup, with a substantial drop for A4. The overlapping uncertainty ranges mean the small differences among A0–A2 should not be treated as definitive.
 
 **Evidence note:** these values are reported in the study record. Task-level raw result files are not committed in the public repository, so the aggregate figures cannot currently be independently recomputed from this repository alone.
+
+### Interpreting the endpoints
+
+A0 gives the model 16 attempts and A4 gives it one. The difference between 92% and 68% measures candidate coverage under two different allocations. To evaluate a deployed system that returns one program, freeze its choice before hidden grading and report that program’s correctness separately.
 
 ## How the experiment works
 
