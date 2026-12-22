@@ -1,81 +1,77 @@
-# Training vs Inference Compute Research
+# Training vs Inference Compute
 
-**EXP-001 — Fixed-compute training vs. inference allocation**
+## Research Question
 
-This project investigates how a fixed compute budget should be split between fine-tuning a language model and generating multiple candidate solutions at inference time.
+Given a fixed compute budget, should more computation go to fine-tuning or to inference-time candidate generation?
 
-## Research question
+## Main Idea
 
-Under the same **estimated total compute budget**, does spending more on training or on inference-time candidate generation improve held-out code correctness?
+Each condition allocates a different share of estimated FLOPs to full fine-tuning and candidate generation. The original primary outcome is whether **any** generated candidate passes the hidden evaluator. It does not choose one final program; hidden results are measured only after all candidates are generated.
 
-## Experimental setup
+## Compute Budget
 
-| Item | Configuration |
-|---|---|
-| Base model | `Qwen/Qwen2.5-Coder-1.5B` (~1.54B parameters) |
-| Benchmark | `HumanEval-stratified-100-v1` (100 Python tasks) |
-| Training data | `open-r1/codeforces-cots` |
-| Fine-tuning | Full fine-tuning; causal language modeling with AdamW |
-| Training settings | FP16, FSDP, learning rate `2e-5`, sequence length 1024, batch size 1 |
-| Seeds | 42, 43, 44 |
-| Compute target | `1e15` **estimated FLOPs** per task × seed × condition |
+For a dense model with `P` parameters and `N` tokens, the original estimates are:
 
-FLOPs are estimated from token counts, not measured directly from hardware.
+- Training: `6 × P × N` FLOPs, an approximate forward-and-backward cost for full fine-tuning.
+- Inference: `2 × P × (input tokens + generated tokens)` FLOPs, an approximate forward-pass cost.
 
-## Allocation conditions and recorded results
+These are token-based estimates, not measured GPU FLOPs. They omit some attention and system overhead. The training formula is not valid for LoRA or other parameter-efficient training.
 
-Each condition starts from the same frozen base model, fine-tunes within its assigned training-token budget, generates the allocated number of candidates, and evaluates them with hidden tests after generation is complete.
+The frozen target is `1e15` estimated FLOPs **per task × seed × condition**. Integer token rounding leaves a small amount unused.
 
-| Condition | Training / inference | Training tokens | Inference tokens | Calls per task | Recorded hidden accuracy (95% uncertainty range) |
-|---|---:|---:|---:|---:|---:|
-| **A0** | 10% / 90% | 10,822 | 292,207 | 16 | **92%** (88–95%) |
-| **A1** | 30% / 70% | 32,467 | 227,272 | 12 | **91%** (87–94%) |
-| **A2** | 50% / 50% | 54,112 | 162,337 | 8 | **89%** (85–93%) |
-| **A3** | 70% / 30% | 75,757 | 97,402 | 4 | **85%** (80–89%) |
-| **A4** | 90% / 10% | 97,402 | 32,467 | 1 | **68%** (60–74%) |
+| Condition | Train / infer | Train tokens | Infer tokens | Candidate calls |
+|---|---:|---:|---:|---:|
+| A0 | 10% / 90% | 10,822 | 292,207 | 16 |
+| A1 | 30% / 70% | 32,467 | 227,272 | 12 |
+| A2 | 50% / 50% | 54,112 | 162,337 | 8 |
+| A3 | 70% / 30% | 75,757 | 97,402 | 4 |
+| A4 | 90% / 10% | 97,402 | 32,467 | 1 |
 
-The primary outcome is **whether at least one candidate passes the independent hidden evaluator** for a task, seed, and condition. The recorded results favor inference-heavy allocations in this setup, with a substantial drop for A4. The overlapping uncertainty ranges mean the small differences among A0–A2 should not be treated as definitive.
+This is not a `1e15`-FLOP cap for the entire study. The full 100-task × 3-seed × 5-condition matrix is about `1.5e18` estimated FLOPs. `python main.py --budget-only` prints both per-unit and matrix totals.
 
-**Evidence note:** these values are reported in the study record. Task-level raw result files are not committed in the public repository, so the aggregate figures cannot currently be independently recomputed from this repository alone.
+## Experimental Setup
 
-## How the experiment works
+The original configuration names `Qwen/Qwen2.5-Coder-1.5B` (1.54B parameters), `open-r1/codeforces-cots` (`solutions_py_decontaminated`, pinned revision), and a 100-task stratified HumanEval benchmark from the pinned OpenAI HumanEval source. Each task/seed/condition starts from the same base-model revision. The rewrite filters exact evaluation-prompt and visible-test matches from training text; this does not prove that broader dataset contamination is absent.
 
-1. **Allocate compute:** freeze the A0–A4 training/inference budgets.
-2. **Fine-tune:** train a separate checkpoint for each task × seed × condition, starting from the frozen base model.
-3. **Generate candidates:** use the remaining inference budget for the condition's allotted model calls.
-4. **Evaluate:** run hidden tests only after all candidates have been generated.
-5. **Analyze:** compare task-level correctness and uncertainty across allocations; exclude incomplete or budget-violating runs.
+The original README says FP16/FSDP, but its frozen config says BF16 and its real adapter does not implement FSDP. This rewrite uses a direct single-GPU full-fine-tuning loop with FP32 weights and BF16 autocast; it requires enough GPU memory and does not add FSDP. The frozen config specifies cosine learning-rate decay, which the original adapter omitted; the rewrite follows the config. The original model revision identifier (`hf-revision-df3ce67`) is not tied to a verifiable immutable revision here; a new run resolves a Hugging Face revision once (or accepts `MODEL_REVISION`) and records it.
 
-## Important limitations
+## Results
 
-- Results apply to this 1.5B code model, this 100-task HumanEval-derived benchmark, and this budget range; they do not establish a universal training-versus-inference rule.
-- The five allocations sample part of the compute-allocation space; they do not identify a global optimum.
-- The total-compute target is based on token-based FLOP estimates, not hardware-measured FLOPs.
-- Public task-level run artifacts are needed for independent reproduction of the reported aggregates.
+These are the **historically reported** hidden-test rates and uncertainty ranges, not new measurements:
 
-## Run
+| Condition | Reported rate |
+|---|---:|
+| A0 | 92% (88–95%) |
+| A1 | 91% (87–94%) |
+| A2 | 89% (85–93%) |
+| A3 | 85% (80–89%) |
+| A4 | 68% (60–74%) |
 
-Install the real-execution dependencies:
+The values appear in the original README; the study report records the claimed study status but has no task-level measurements. Raw result files are absent from all available branches and Git history, so none of these rates could be independently recomputed. The historical report is retained at `docs/research_report.md`. No historical numbers are hardcoded in evaluation code or used to create plots.
+
+## How to Run
 
 ```bash
-pip install -e ".[real]"
-python scripts/materialize_benchmark.py
+pip install -r requirements.txt
+python main.py --budget-only
+python main.py --demo
+# Optional: set MODEL_REVISION to the same immutable Hugging Face commit for all conditions.
+python main.py --condition A0
+python main.py --condition A2
+python main.py --all
+python plot.py
 ```
 
-Run a one-task smoke test or the full frozen experiment (requires the configured CUDA/Docker environment):
+Budget and demo commands work offline on CPU and do not write research results. A real condition downloads the pinned benchmark and model/data as needed, requires a CUDA GPU and Docker, and runs 100 tasks × 3 seeds. `--all` runs all five conditions. Empirical plots are made only from new `results/results_A*.csv` files; the compute-allocation figure is theoretical.
 
-```bash
-python scripts/run_experiment.py --config configs/experiments/exp001_fixed_allocation.yaml --mode smoke
-python scripts/run_experiment.py --config configs/experiments/exp001_fixed_allocation.yaml --mode real
-```
+## Limitations
 
-The real runner is designed to stop if its required environment, benchmark, or provenance checks fail. Validation/mock outputs are not scientific results.
+The original report treats candidate coverage (“any candidate passes”) as its outcome, not the correctness of a selected program. The evaluation document says visible assertions are model-facing, but the original runner passes only the task prompt; this rewrite follows the runner. The full-matrix budget is much larger than the per-unit target. Historical raw outputs are missing, the model revision and FP16/FSDP details are unresolved, and the reported uncertainty cannot be checked from task-level data. A separate 14B LoRA notebook in the research branch uses HumanEval examples; its checkpoint lineage is not established as the 1.5B study. Results therefore apply only as reported to this benchmark and setup, not as a general allocation rule.
 
-## Key files
+## References
 
-- `configs/experiments/exp001_fixed_allocation.yaml` — frozen experiment and allocation matrix
-- `src/compute_research/real_adapters.py` — full fine-tuning and inference adapters
-- `src/compute_research/runner.py` — experiment execution and budget enforcement
-- `src/compute_research/evaluator.py` — independent hidden-test evaluation
-- `src/compute_research/stats.py` — summary statistics and confidence intervals
-- `docs/` — methodology, reproducibility, and limitations
+- Original study citation: `CITATION.cff`.
+- Historical report and allocation record: `docs/research_report.md` and `benchmarks/manifests/`.
+- [OpenAI HumanEval](https://github.com/openai/human-eval), pinned source commit in the benchmark manifest.
+- [Qwen2.5-Coder-1.5B](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B).
+- `open-r1/codeforces-cots`, pinned dataset revision in `benchmarks/provenance/dataset_manifest.json`.

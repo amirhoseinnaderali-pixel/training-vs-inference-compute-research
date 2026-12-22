@@ -1,0 +1,4 @@
+torch>=2.2
+transformers>=4.44
+datasets>=2.20
+matplotlib>=3.7
